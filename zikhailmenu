@@ -1,21 +1,48 @@
-
---// TKeyGUI — Physical T + Block + Kunai + Ninjutsu + Chakra
+--// ZIGHAILMENU — TRAINING + MISSIONS + ESP + SETTINGS
 
 local CoreGui = game:GetService("CoreGui")
 local VIM = game:GetService("VirtualInputManager")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 
 local LocalPlayer = Players.LocalPlayer
 
---// Cleanup old GUI
+--==================================================
+-- CLEANUP
+--==================================================
+
+local function removeOldGui(parent, name)
+    if not parent then return end
+
+    pcall(function()
+        local old = parent:FindFirstChild(name)
+        if old then old:Destroy() end
+    end)
+end
+
+local hui
+
 pcall(function()
-    local old = CoreGui:FindFirstChild("TKeyGUI")
-    if old then old:Destroy() end
+    if gethui then
+        hui = gethui()
+    end
 end)
 
---// GUI
+removeOldGui(hui, "ZIGHAILMENU")
+removeOldGui(CoreGui, "ZIGHAILMENU")
+removeOldGui(CoreGui, "MissionGUI")
+
+removeOldGui(
+    LocalPlayer:FindFirstChildOfClass("PlayerGui"),
+    "ZIGHAILMENU"
+)
+
+--==================================================
+-- GUI
+--==================================================
+
 local gui = Instance.new("ScreenGui")
 gui.Name = "ZIGHAILMENU"
 gui.ResetOnSpawn = false
@@ -25,7 +52,6 @@ gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 local parented = false
 
 pcall(function()
-    local hui = gethui and gethui()
     if hui then
         gui.Parent = hui
         parented = true
@@ -43,66 +69,56 @@ if not parented then
     gui.Parent = LocalPlayer:WaitForChild("PlayerGui")
 end
 
---// Main Frame
-local frame = Instance.new("Frame")
-frame.Size = UDim2.fromOffset(280, 360)
-frame.Position = UDim2.new(0.5, -140, 0.5, -180)
-frame.BackgroundColor3 = Color3.fromRGB(12, 12, 12)
-frame.BorderSizePixel = 0
-frame.Active = true
-frame.Draggable = true
-frame.Parent = gui
+--==================================================
+-- HELPERS
+--==================================================
 
-Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 9)
+local function create(class, properties, parent)
+    local obj = Instance.new(class)
 
-local stroke = Instance.new("UIStroke", frame)
-stroke.Color = Color3.fromRGB(42, 42, 42)
+    for property, value in pairs(properties) do
+        obj[property] = value
+    end
 
---// Helpers
-local function makeButton(text, size, pos)
-    local b = Instance.new("TextButton")
-    b.Size = size
-    b.Position = pos
-    b.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
-    b.Text = text
-    b.TextColor3 = Color3.new(1, 1, 1)
-    b.Font = Enum.Font.GothamBold
-    b.TextSize = 13
-    b.BorderSizePixel = 0
-    b.Parent = frame
-    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 6)
+    obj.Parent = parent
+    return obj
+end
+
+local function corner(obj, radius)
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, radius or 6)
+    c.Parent = obj
+    return c
+end
+
+local function makeButton(parent, text, size, position, color)
+    local b = create("TextButton", {
+        Size = size,
+        Position = position,
+        BackgroundColor3 = color or Color3.fromRGB(30, 30, 30),
+        Text = text,
+        TextColor3 = Color3.new(1, 1, 1),
+        Font = Enum.Font.GothamBold,
+        TextSize = 13,
+        BorderSizePixel = 0,
+        AutoButtonColor = true
+    }, parent)
+
+    corner(b, 6)
     return b
 end
 
-local function makeLabel(text, pos, size)
-    local l = Instance.new("TextLabel")
-    l.Size = size
-    l.Position = pos
-    l.BackgroundTransparency = 1
-    l.Text = text
-    l.TextColor3 = Color3.fromRGB(220, 220, 220)
-    l.Font = Enum.Font.Gotham
-    l.TextSize = 12
-    l.TextXAlignment = Enum.TextXAlignment.Left
-    l.Parent = frame
-    return l
-end
-
-local function makeBar(pos)
-    local bg = Instance.new("Frame")
-    bg.Size = UDim2.new(1, -28, 0, 6)
-    bg.Position = pos
-    bg.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
-    bg.BorderSizePixel = 0
-    bg.Parent = frame
-
-    local fill = Instance.new("Frame")
-    fill.Size = UDim2.new(0, 0, 1, 0)
-    fill.BackgroundColor3 = Color3.fromRGB(130, 130, 130)
-    fill.BorderSizePixel = 0
-    fill.Parent = bg
-
-    return bg, fill
+local function makeLabel(parent, text, size, position)
+    return create("TextLabel", {
+        Size = size,
+        Position = position,
+        BackgroundTransparency = 1,
+        Text = text,
+        TextColor3 = Color3.fromRGB(220, 220, 220),
+        Font = Enum.Font.Gotham,
+        TextSize = 12,
+        TextXAlignment = Enum.TextXAlignment.Left
+    }, parent)
 end
 
 local function setToggle(button, state)
@@ -112,56 +128,727 @@ local function setToggle(button, state)
         or Color3.fromRGB(30, 30, 30)
 end
 
---// Header
-local title = Instance.new("TextLabel")
-title.Size = UDim2.new(1, -85, 0, 38)
-title.Position = UDim2.fromOffset(14, 0)
-title.BackgroundTransparency = 1
-title.Text = "Hail Menu"
-title.TextColor3 = Color3.new(1, 1, 1)
-title.Font = Enum.Font.GothamBold
-title.TextSize = 15
-title.TextXAlignment = Enum.TextXAlignment.Left
-title.Parent = frame
+local function makePage(name, frame)
+    local page = create("ScrollingFrame", {
+        Name = name,
+        Size = UDim2.new(1, -16, 1, -105),
+        Position = UDim2.fromOffset(8, 96),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        ScrollBarThickness = 4,
+        ScrollBarImageColor3 = Color3.fromRGB(100, 100, 100),
+        CanvasSize = UDim2.new(0, 0, 0, 0),
+        AutomaticCanvasSize = Enum.AutomaticSize.Y,
+        Visible = false
+    }, frame)
 
-local minimize = makeButton("—", UDim2.fromOffset(28, 27), UDim2.new(1, -65, 0, 5))
-local close = makeButton("X", UDim2.fromOffset(28, 27), UDim2.new(1, -33, 0, 5))
+    local layout = Instance.new("UIListLayout")
+    layout.Padding = UDim.new(0, 7)
+    layout.SortOrder = Enum.SortOrder.LayoutOrder
+    layout.Parent = page
 
---// Physical T
-local tLabel = makeLabel("Push Up", UDim2.fromOffset(14, 43), UDim2.fromOffset(170, 28))
-local tToggle = makeButton("OFF", UDim2.fromOffset(70, 28), UDim2.new(1, -85, 0, 43))
-local tCounter = makeLabel("Clicks: 0 / 123", UDim2.fromOffset(14, 75), UDim2.new(1, -28, 0, 22))
-local tBarBG, tBarFill = makeBar(UDim2.fromOffset(14, 99))
+    return page
+end
 
---// Block Training
-local blockLabel = makeLabel("Block Training", UDim2.fromOffset(14, 119), UDim2.fromOffset(170, 28))
-local blockToggle = makeButton("OFF", UDim2.fromOffset(70, 28), UDim2.new(1, -85, 0, 119))
-local blockCounter = makeLabel("Block Clicks: 0 / 14", UDim2.fromOffset(14, 151), UDim2.new(1, -28, 0, 22))
-local blockBarBG, blockBarFill = makeBar(UDim2.fromOffset(14, 175))
+--==================================================
+-- MAIN FRAME
+--==================================================
 
---// Kunai Throw
-local kunaiLabel = makeLabel("Kunai Throw", UDim2.fromOffset(14, 195), UDim2.fromOffset(170, 28))
-local kunaiToggle = makeButton("OFF", UDim2.fromOffset(70, 28), UDim2.new(1, -85, 0, 195))
-local kunaiCounter = makeLabel("Kunai Throws: 0 / 8", UDim2.fromOffset(14, 227), UDim2.new(1, -28, 0, 22))
-local kunaiBarBG, kunaiBarFill = makeBar(UDim2.fromOffset(14, 251))
+local frame = create("Frame", {
+    Name = "Main",
+    Size = UDim2.fromOffset(300, 470),
+    Position = UDim2.new(0.5, -150, 0.5, -235),
+    BackgroundColor3 = Color3.fromRGB(12, 12, 12),
+    BorderSizePixel = 0,
+    Active = true
+}, gui)
 
---// Ninjutsu Training
-local ninjutsuLabel = makeLabel("Ninjutsu Training", UDim2.fromOffset(14, 271), UDim2.fromOffset(170, 28))
-local ninjutsuToggle = makeButton("OFF", UDim2.fromOffset(70, 28), UDim2.new(1, -85, 0, 271))
+corner(frame, 9)
 
---// Chakra Training
-local chakraLabel = makeLabel("Chakra Training", UDim2.fromOffset(14, 311), UDim2.fromOffset(170, 28))
-local chakraToggle = makeButton("OFF", UDim2.fromOffset(70, 28), UDim2.new(1, -85, 0, 311))
+local stroke = Instance.new("UIStroke")
+stroke.Color = Color3.fromRGB(42, 42, 42)
+stroke.Parent = frame
 
---// State
+--==================================================
+-- HIDE / SHOW BUTTON
+--==================================================
+
+local reopenButton = create("TextButton", {
+    Name = "ReopenButton",
+    Size = UDim2.fromOffset(48, 48),
+    Position = UDim2.new(1, -63, 0, 15),
+    BackgroundColor3 = Color3.fromRGB(25, 25, 25),
+    Text = "ZH",
+    TextColor3 = Color3.new(1, 1, 1),
+    Font = Enum.Font.GothamBold,
+    TextSize = 16,
+    BorderSizePixel = 0,
+    Visible = false,
+    ZIndex = 100
+}, gui)
+
+corner(reopenButton, 12)
+
+local reopenStroke = Instance.new("UIStroke")
+reopenStroke.Color = Color3.fromRGB(65, 100, 145)
+reopenStroke.Thickness = 2
+reopenStroke.Parent = reopenButton
+
+local closed = false
+local minimized = false
+
+local function hideMenu()
+    if closed then return end
+
+    frame.Visible = false
+    reopenButton.Visible = true
+end
+
+local function showMenu()
+    if closed then return end
+
+    frame.Visible = true
+    reopenButton.Visible = false
+end
+
+reopenButton.MouseButton1Click:Connect(showMenu)
+
+--==================================================
+-- HEADER
+--==================================================
+
+local title = create("TextLabel", {
+    Size = UDim2.new(1, -100, 0, 38),
+    Position = UDim2.fromOffset(14, 0),
+    BackgroundTransparency = 1,
+    Text = "Hail Menu",
+    TextColor3 = Color3.new(1, 1, 1),
+    Font = Enum.Font.GothamBold,
+    TextSize = 15,
+    TextXAlignment = Enum.TextXAlignment.Left
+}, frame)
+
+local minimize = makeButton(
+    frame,
+    "—",
+    UDim2.fromOffset(28, 27),
+    UDim2.new(1, -65, 0, 5)
+)
+
+local close = makeButton(
+    frame,
+    "X",
+    UDim2.fromOffset(28, 27),
+    UDim2.new(1, -33, 0, 5)
+)
+
+--==================================================
+-- TABS
+--==================================================
+
+local trainingTab = makeButton(
+    frame, "TRAINING",
+    UDim2.new(0.25, -8, 0, 34),
+    UDim2.fromOffset(8, 46)
+)
+
+local missionsTab = makeButton(
+    frame, "MISSIONS",
+    UDim2.new(0.25, -8, 0, 34),
+    UDim2.fromOffset(83, 46)
+)
+
+local espTab = makeButton(
+    frame, "ESP",
+    UDim2.new(0.25, -8, 0, 34),
+    UDim2.fromOffset(158, 46)
+)
+
+local settingsTab = makeButton(
+    frame, "SETTINGS",
+    UDim2.new(0.25, -8, 0, 34),
+    UDim2.fromOffset(233, 46)
+)
+
+local trainingPage = makePage("TrainingPage", frame)
+local missionsPage = makePage("MissionsPage", frame)
+local espPage = makePage("ESPPage", frame)
+local settingsPage = makePage("SettingsPage", frame)
+
+local currentPage = "TRAINING"
+
+local function selectPage(name)
+    currentPage = name
+
+    trainingPage.Visible = name == "TRAINING"
+    missionsPage.Visible = name == "MISSIONS"
+    espPage.Visible = name == "ESP"
+    settingsPage.Visible = name == "SETTINGS"
+
+    trainingTab.BackgroundColor3 = name == "TRAINING"
+        and Color3.fromRGB(65, 100, 145)
+        or Color3.fromRGB(30, 30, 30)
+
+    missionsTab.BackgroundColor3 = name == "MISSIONS"
+        and Color3.fromRGB(65, 100, 145)
+        or Color3.fromRGB(30, 30, 30)
+
+    espTab.BackgroundColor3 = name == "ESP"
+        and Color3.fromRGB(65, 100, 145)
+        or Color3.fromRGB(30, 30, 30)
+
+    settingsTab.BackgroundColor3 = name == "SETTINGS"
+        and Color3.fromRGB(65, 100, 145)
+        or Color3.fromRGB(30, 30, 30)
+end
+
+trainingTab.MouseButton1Click:Connect(function()
+    selectPage("TRAINING")
+end)
+
+missionsTab.MouseButton1Click:Connect(function()
+    selectPage("MISSIONS")
+end)
+
+espTab.MouseButton1Click:Connect(function()
+    selectPage("ESP")
+end)
+
+settingsTab.MouseButton1Click:Connect(function()
+    selectPage("SETTINGS")
+end)
+
+selectPage("TRAINING")
+
+--==================================================
+-- HIDE / SHOW + KEYBIND + SETTINGS + MINIMIZE
+-- ВСТАВИТЬ ПОСЛЕ selectPage("TRAINING")
+--==================================================
+
+local closed = false
+local minimized = false
+
+local hideKey = Enum.KeyCode.RightControl
+local waitingForKey = false
+local keybindButton
+local keybindConnection
+
+-- Floating ZH button
+local reopenButton = create("TextButton", {
+    Name = "ReopenButton",
+    Size = UDim2.fromOffset(48, 48),
+    Position = UDim2.new(1, -63, 0, 15),
+    BackgroundColor3 = Color3.fromRGB(25, 25, 25),
+    Text = "ZH",
+    TextColor3 = Color3.new(1, 1, 1),
+    Font = Enum.Font.GothamBold,
+    TextSize = 16,
+    BorderSizePixel = 0,
+    Visible = false,
+    ZIndex = 100
+}, gui)
+
+corner(reopenButton, 12)
+
+local reopenStroke = Instance.new("UIStroke")
+reopenStroke.Color = Color3.fromRGB(65, 100, 145)
+reopenStroke.Thickness = 2
+reopenStroke.Parent = reopenButton
+
+local function updateKeybindText()
+    if keybindButton then
+        keybindButton.Text = "HIDE KEY: " .. hideKey.Name
+    end
+end
+
+local function hideMenu()
+    if closed then return end
+    gui.Enabled = false
+end
+
+local function showMenu()
+    if closed then return end
+
+    gui.Enabled = true
+    minimized = false
+
+    frame.Visible = true
+    reopenButton.Visible = false
+    frame.Size = UDim2.fromOffset(300, 470)
+
+    trainingTab.Visible = true
+    missionsTab.Visible = true
+    espTab.Visible = true
+    settingsTab.Visible = true
+
+    selectPage(currentPage)
+end
+
+-- Toggle even when ScreenGui is disabled
+keybindConnection = UserInputService.InputBegan:Connect(function(input)
+    if closed then return end
+    if input.UserInputType ~= Enum.UserInputType.Keyboard then return end
+
+    if waitingForKey then
+        if input.KeyCode == Enum.KeyCode.Escape then
+            waitingForKey = false
+            updateKeybindText()
+            return
+        end
+
+        hideKey = input.KeyCode
+        waitingForKey = false
+        updateKeybindText()
+        print("[ZIGHAILMENU] Hide key:", hideKey.Name)
+        return
+    end
+
+    if input.KeyCode == hideKey then
+        gui.Enabled = not gui.Enabled
+    end
+end)
+
+reopenButton.MouseButton1Click:Connect(showMenu)
+
+--==================================================
+-- SETTINGS UI
+--==================================================
+
+makeLabel(
+    settingsPage,
+    "HIDE MENU KEYBIND",
+    UDim2.new(1, -10, 0, 30),
+    UDim2.new()
+)
+
+keybindButton = makeButton(
+    settingsPage,
+    "HIDE KEY: RIGHT CONTROL",
+    UDim2.new(1, -4, 0, 40),
+    UDim2.new(),
+    Color3.fromRGB(45, 85, 130)
+)
+
+updateKeybindText()
+
+keybindButton.MouseButton1Click:Connect(function()
+    if closed then return end
+    waitingForKey = true
+    keybindButton.Text = "PRESS ANY KEY..."
+end)
+
+makeLabel(
+    settingsPage,
+    "MINIMIZED BUTTON POSITION",
+    UDim2.new(1, -10, 0, 30),
+    UDim2.new()
+)
+
+local positionButtons = {}
+
+local positions = {
+    ["TOP LEFT"] = UDim2.fromOffset(15, 15),
+    ["TOP RIGHT"] = UDim2.new(1, -63, 0, 15),
+    ["BOTTOM LEFT"] = UDim2.new(0, 15, 1, -63),
+    ["BOTTOM RIGHT"] = UDim2.new(1, -63, 1, -63)
+}
+
+local function setReopenPosition(name)
+    reopenButton.Position = positions[name]
+
+    for buttonName, button in pairs(positionButtons) do
+        button.BackgroundColor3 = buttonName == name
+            and Color3.fromRGB(65, 100, 145)
+            or Color3.fromRGB(30, 30, 30)
+    end
+end
+
+for name, position in pairs(positions) do
+    local button = makeButton(
+        settingsPage,
+        name,
+        UDim2.new(1, -4, 0, 38),
+        UDim2.new()
+    )
+
+    positionButtons[name] = button
+
+    button.MouseButton1Click:Connect(function()
+        setReopenPosition(name)
+    end)
+end
+
+setReopenPosition("TOP RIGHT")
+
+local hideButton = makeButton(
+    settingsPage,
+    "HIDE MENU NOW",
+    UDim2.new(1, -4, 0, 42),
+    UDim2.new(),
+    Color3.fromRGB(65, 100, 145)
+)
+
+hideButton.MouseButton1Click:Connect(hideMenu)
+
+--==================================================
+-- MINIMIZE TO ZH
+--==================================================
+
+minimize.MouseButton1Click:Connect(function()
+    if closed then return end
+
+    minimized = true
+    frame.Visible = false
+    reopenButton.Visible = true
+    reopenButton.Text = "ZH"
+end)
+
+--==================================================
+-- TRAINING UI
+--==================================================
+
+local function makeTrainingRow(name, counterText, maximum)
+    local row = create("Frame", {
+        Size = UDim2.new(1, -4, 0, maximum and 82 or 42),
+        BackgroundColor3 = Color3.fromRGB(20, 20, 20),
+        BorderSizePixel = 0
+    }, trainingPage)
+
+    corner(row, 7)
+
+    makeLabel(
+        row, name,
+        UDim2.new(1, -95, 0, 30),
+        UDim2.fromOffset(10, 3)
+    )
+
+    local toggle = makeButton(
+        row, "OFF",
+        UDim2.fromOffset(68, 28),
+        UDim2.new(1, -78, 0, 6)
+    )
+
+    local counter, fill
+
+    if maximum then
+        counter = makeLabel(
+            row, counterText,
+            UDim2.new(1, -20, 0, 18),
+            UDim2.fromOffset(10, 34)
+        )
+
+        local bar = create("Frame", {
+            Size = UDim2.new(1, -20, 0, 6),
+            Position = UDim2.fromOffset(10, 60),
+            BackgroundColor3 = Color3.fromRGB(40, 40, 40),
+            BorderSizePixel = 0
+        }, row)
+
+        corner(bar, 3)
+
+        fill = create("Frame", {
+            Size = UDim2.new(0, 0, 1, 0),
+            BackgroundColor3 = Color3.fromRGB(130, 130, 130),
+            BorderSizePixel = 0
+        }, bar)
+
+        corner(fill, 3)
+    end
+
+    return toggle, counter, fill
+end
+
+local tToggle, tCounter, tBarFill =
+    makeTrainingRow("Push Up", "Clicks: 0 / 123", 123)
+
+local blockToggle, blockCounter, blockBarFill =
+    makeTrainingRow("Block Training", "Block Clicks: 0 / 14", 14)
+
+local kunaiToggle, kunaiCounter, kunaiBarFill =
+    makeTrainingRow("Kunai Throw", "Kunai Throws: 0 / 8", 8)
+
+local ninjutsuToggle =
+    makeTrainingRow("Ninjutsu Training")
+
+local chakraToggle =
+    makeTrainingRow("Chakra Training")
+
+--==================================================
+-- MISSION UI
+--==================================================
+
+local missionList = {
+    {
+        Name = "Rescue Cat",
+        Remote = ReplicatedStorage.Missions.List.RescueCat_D_Leaf_1.Accept
+    },
+    {
+        Name = "Food Delivery",
+        Remote = ReplicatedStorage.Missions.List.FoodDelivery_D_Stone_1.Accept
+    },
+    {
+        Name = "Clean Streets",
+        Remote = ReplicatedStorage.Missions.List.CleanStreets_D_Leaf_1.Accept
+    },
+    {
+        Name = "Rare Flower",
+        Remote = ReplicatedStorage.Missions.List.RareFlower_C_Leaf_1.Accept
+    },
+    {
+        Name = "Seal Place",
+        Remote = ReplicatedStorage.Missions.List.SealPlace_C_Sand_1.Accept
+    },
+    {
+        Name = "Chase",
+        Remote = ReplicatedStorage.Missions.List.Chase_C_Sand_2.Accept
+    }
+}
+
+for i, mission in ipairs(missionList) do
+    local button = makeButton(
+        missionsPage,
+        mission.Name,
+        UDim2.new(1, -4, 0, 38),
+        UDim2.new(),
+        Color3.fromRGB(40, 40, 48)
+    )
+
+    button.LayoutOrder = i
+
+    button.MouseButton1Click:Connect(function()
+        pcall(function()
+            mission.Remote:FireServer()
+        end)
+    end)
+end
+
+local autoSealButton = makeButton(
+    missionsPage,
+    "AUTO SEAL: OFF",
+    UDim2.new(1, -4, 0, 40),
+    UDim2.new(),
+    Color3.fromRGB(120, 45, 45)
+)
+
+autoSealButton.LayoutOrder = 7
+
+local trueFlowerButton = makeButton(
+    missionsPage,
+    "TRUE FLOWER",
+    UDim2.new(1, -4, 0, 40),
+    UDim2.new(),
+    Color3.fromRGB(40, 100, 65)
+)
+
+trueFlowerButton.LayoutOrder = 8
+
+--==================================================
+-- ESP UI
+--==================================================
+
+local espStatus = makeLabel(
+    espPage,
+    "Unnamed ESP: Not loaded",
+    UDim2.new(1, -10, 0, 30),
+    UDim2.new()
+)
+
+local espButton = makeButton(
+    espPage,
+    "LOAD UNNAMED ESP",
+    UDim2.new(1, -4, 0, 42),
+    UDim2.new(),
+    Color3.fromRGB(45, 85, 130)
+)
+
+local espLoaded = false
+local espLoading = false
+
+espButton.MouseButton1Click:Connect(function()
+    if closed or espLoaded or espLoading then return end
+
+    espLoading = true
+    espButton.Text = "LOADING..."
+    espStatus.Text = "Downloading Unnamed ESP..."
+
+    task.spawn(function()
+        local success, err = pcall(function()
+            local URL = "https://raw.githubusercontent.com/ic3w0lf22/Unnamed-ESP/master/UnnamedESP.lua"
+            local Source = game:HttpGet(URL)
+
+            local InsertPoint = "function GetCharacter(Player)"
+
+            assert(
+                Source:find(InsertPoint, 1, true),
+                "Не удалось найти место для интеграции в Unnamed ESP"
+            )
+
+            local CustomCode = [[
+local OriginalCustomPlayerTag = CustomPlayerTag
+
+local function ReadPlayerValue(Object)
+    if not Object then
+        return "N/A"
+    end
+
+    local Success, Result = pcall(function()
+        if Object:IsA("ValueBase") then
+            return tostring(Object.Value)
+        end
+
+        return tostring(Object.Name)
+    end)
+
+    return Success and Result or "N/A"
+end
+
+CustomPlayerTag = function(Player)
+    local Extra = ""
+
+    if OriginalCustomPlayerTag then
+        local Success, Result = pcall(OriginalCustomPlayerTag, Player)
+
+        if Success and Result then
+            Extra = tostring(Result)
+        end
+    end
+
+    local LivingThings = workspace:FindFirstChild("LivingThings")
+    local CharacterData = LivingThings
+        and LivingThings:FindFirstChild(Player.Name)
+
+    local Clan = CharacterData
+        and CharacterData:FindFirstChild("Clan")
+
+    local Village = Player:FindFirstChild("CurrentVillage")
+
+    local Leaderstats = Player:FindFirstChild("leaderstats")
+    local Rank = Leaderstats
+        and Leaderstats:FindFirstChild("Rank")
+
+    local DynamicStats = CharacterData
+        and CharacterData:FindFirstChild("DynamicStats")
+
+    local Chakra = DynamicStats
+        and DynamicStats:FindFirstChild("Chakra")
+
+    Extra = Extra
+        .. "\nClan: " .. ReadPlayerValue(Clan)
+        .. "\nVillage: " .. ReadPlayerValue(Village)
+        .. "\nRank: " .. ReadPlayerValue(Rank)
+        .. "\nChakra: " .. ReadPlayerValue(Chakra)
+
+    return Extra
+end
+
+]]
+
+            local replaced = false
+
+            Source = Source:gsub(
+                "function GetCharacter%(Player%)",
+                function()
+                    replaced = true
+                    return CustomCode .. "function GetCharacter(Player)"
+                end,
+                1
+            )
+
+            assert(replaced, "Не удалось интегрировать ESP")
+
+            local Loaded, Error = loadstring(Source)
+
+            assert(
+                Loaded,
+                "Ошибка компиляции ESP: " .. tostring(Error)
+            )
+
+            Loaded()
+        end)
+
+        espLoading = false
+
+        if success then
+            espLoaded = true
+            espButton.Text = "ESP LOADED"
+            espButton.BackgroundColor3 = Color3.fromRGB(40, 120, 65)
+            espStatus.Text = "Unnamed ESP: Loaded"
+            print("[ZIGHAILMENU] Unnamed ESP loaded")
+        else
+            espButton.Text = "RETRY ESP"
+            espStatus.Text = "ESP error: " .. tostring(err)
+            warn("[ZIGHAILMENU] ESP error:", err)
+        end
+    end)
+end)
+
+--==================================================
+-- SETTINGS UI
+--==================================================
+
+makeLabel(
+    settingsPage,
+    "HIDE MENU BUTTON POSITION",
+    UDim2.new(1, -10, 0, 30),
+    UDim2.new()
+)
+
+local positionButtons = {}
+
+local positions = {
+    ["TOP LEFT"] = UDim2.fromOffset(15, 15),
+    ["TOP RIGHT"] = UDim2.new(1, -63, 0, 15),
+    ["BOTTOM LEFT"] = UDim2.new(0, 15, 1, -63),
+    ["BOTTOM RIGHT"] = UDim2.new(1, -63, 1, -63)
+}
+
+local function setReopenPosition(name)
+    reopenButton.Position = positions[name]
+
+    for buttonName, button in pairs(positionButtons) do
+        button.BackgroundColor3 = buttonName == name
+            and Color3.fromRGB(65, 100, 145)
+            or Color3.fromRGB(30, 30, 30)
+    end
+end
+
+for name, position in pairs(positions) do
+    local button = makeButton(
+        settingsPage,
+        name,
+        UDim2.new(1, -4, 0, 38),
+        UDim2.new()
+    )
+
+    positionButtons[name] = button
+
+    button.MouseButton1Click:Connect(function()
+        setReopenPosition(name)
+    end)
+end
+
+setReopenPosition("TOP RIGHT")
+
+local hideButton = makeButton(
+    settingsPage,
+    "HIDE MENU",
+    UDim2.new(1, -4, 0, 42),
+    UDim2.new(),
+    Color3.fromRGB(65, 100, 145)
+)
+
+hideButton.MouseButton1Click:Connect(hideMenu)
+
+--==================================================
+-- STATE
+--==================================================
+
 local enabled = false
 local blockEnabled = false
 local kunaiEnabled = false
 local ninjutsuEnabled = false
 local chakraEnabled = false
-
-local closed = false
-local minimized = false
+local autoSeal = false
 
 local clicks = 0
 local blockClicks = 0
@@ -174,20 +861,28 @@ local ninjutsuGeneration = 0
 local chakraGeneration = 0
 
 local chakraRunning = false
+local qteBusy = false
 
 local KUNAI_THROW_INTERVAL = 1
 local NINJUTSU_DELAY = 0.1
 local CHAKRA_PRESS_DELAY = 0.45
 local CHAKRA_NEXT_DELAY = 0.2
+local QTE_DELAY = 0.15
 
-local blockGyro = nil
+local blockGyro
 local fHeld = false
-local lastTarget = nil
-local heartbeatConn = nil
+local lastTarget
+local heartbeatConn
 local characterConnection
 local chakraConnection
+local qteConnection
+local draggingConnection
+local inputEndedConnection
 
---// Counter Updates
+--==================================================
+-- COUNTERS
+--==================================================
+
 local function updateT()
     tCounter.Text = "Clicks: " .. clicks .. " / 123"
     tBarFill.Size = UDim2.new(math.clamp(clicks / 123, 0, 1), 0, 1, 0)
@@ -203,8 +898,14 @@ local function updateKunai()
     kunaiBarFill.Size = UDim2.new(math.clamp(kunaiClicks / 8, 0, 1), 0, 1, 0)
 end
 
---// Key Helpers
-local BlockingEvent = ReplicatedStorage:WaitForChild("Events"):WaitForChild("Blocking")
+--==================================================
+-- EVENTS AND ITEMS
+--==================================================
+
+local Events = ReplicatedStorage:WaitForChild("Events")
+local BlockingEvent = Events:WaitForChild("Blocking")
+local chakraEvent = Events:WaitForChild("Trainingu")
+local MissionQTE = Events:WaitForChild("MissionQTE")
 
 local function releaseT()
     pcall(function()
@@ -212,10 +913,11 @@ local function releaseT()
     end)
 end
 
--- Block is controlled through the game's Blocking RemoteEvent, not physical F.
 local function pressF()
     if fHeld then return end
+
     fHeld = true
+
     pcall(function()
         BlockingEvent:FireServer(true)
     end)
@@ -223,17 +925,19 @@ end
 
 local function releaseF()
     if not fHeld then return end
+
     fHeld = false
+
     pcall(function()
         BlockingEvent:FireServer(false)
     end)
 end
 
---// Item Remote
 local function getUseItemRemote()
     local gameInfo = ReplicatedStorage:FindFirstChild("GameInfo")
     local events = gameInfo and gameInfo:FindFirstChild("Events")
     local inventory = events and events:FindFirstChild("Inventory")
+
     return inventory and inventory:FindFirstChild("UseItem")
 end
 
@@ -243,7 +947,7 @@ local function useItem(itemName)
     local item = inventory and inventory:FindFirstChild(itemName)
 
     if not event or not item then
-        warn("[TKeyGUI] Item or UseItem remote not found:", itemName)
+        warn("[ZIGHAILMENU] Item or remote not found:", itemName)
         return false
     end
 
@@ -252,11 +956,11 @@ local function useItem(itemName)
     end)
 
     if not ok then
-        warn("[TKeyGUI] Item use error:", itemName, err)
+        warn("[ZIGHAILMENU] Item error:", err)
         return false
     end
 
-    print("[TKeyGUI] Used", itemName)
+    print("[ZIGHAILMENU] Used", itemName)
     return true
 end
 
@@ -276,7 +980,6 @@ local function useHandsignTraining()
     return useItem("Handsign Training")
 end
 
---// Kunai Item
 local function getKunaiTrainingItem()
     if typeof(getnilinstances) == "function" then
         local ok, objects = pcall(getnilinstances)
@@ -305,7 +1008,7 @@ local function useKunaiTraining()
     local item = getKunaiTrainingItem()
 
     if not event or not item then
-        warn("[TKeyGUI] Kunai Training item or remote not found")
+        warn("[ZIGHAILMENU] Kunai Training item or remote not found")
         return false
     end
 
@@ -314,16 +1017,16 @@ local function useKunaiTraining()
     end)
 
     if not ok then
-        warn("[TKeyGUI] Kunai Training error:", err)
+        warn("[ZIGHAILMENU] Kunai Training error:", err)
         return false
     end
 
-    print("[TKeyGUI] Used Kunai Training")
     return true
 end
 
---// Chakra Sequence
-local chakraEvent = ReplicatedStorage:WaitForChild("Events"):WaitForChild("Trainingu")
+--==================================================
+-- CHAKRA TRAINING
+--==================================================
 
 local function pressChakraLetter(letter)
     local keyCode = Enum.KeyCode[letter]
@@ -365,8 +1068,6 @@ local function startChakraSequence(letters)
         end
 
         if chakraEnabled and not closed and chakraGeneration == current then
-            print("[Chakra Training] Finished")
-
             task.wait(1)
 
             if chakraEnabled and not closed and chakraGeneration == current then
@@ -379,17 +1080,22 @@ local function startChakraSequence(letters)
 end
 
 chakraConnection = chakraEvent.OnClientEvent:Connect(function(phase, letters)
-    if not chakraEnabled or closed or type(letters) ~= "table" then return end
+    if not chakraEnabled or closed or type(letters) ~= "table" then
+        return
+    end
+
     startChakraSequence(letters)
 end)
 
---// Kunai Target
+--==================================================
+-- KUNAI TARGET AND REMOTES
+--==================================================
+
 local function getKunaiTarget()
     local dummy = workspace:FindFirstChild("Training_Dummy")
     return dummy and dummy:FindFirstChild("Torso")
 end
 
---// GetMouse Override
 local function setupGetMouseOverride()
     local character = LocalPlayer.Character
     if not character then return end
@@ -397,7 +1103,7 @@ local function setupGetMouseOverride()
     local event = character:WaitForChild("GetMouse", 5)
 
     if not event or not event:IsA("RemoteFunction") then
-        warn("[TKeyGUI] GetMouse RemoteFunction not found")
+        warn("[ZIGHAILMENU] GetMouse RemoteFunction not found")
         return
     end
 
@@ -408,49 +1114,21 @@ local function setupGetMouseOverride()
         local camera = workspace.CurrentCamera
         if not camera then return nil end
 
-        local targetPosition = torso.Position
-        return CFrame.new(camera.CFrame.Position, targetPosition).Rotation + targetPosition
+        local position = torso.Position
+        return CFrame.new(camera.CFrame.Position, position).Rotation + position
     end
-
-    print("[TKeyGUI] GetMouse override enabled")
 end
 
 setupGetMouseOverride()
 
 characterConnection = LocalPlayer.CharacterAdded:Connect(function()
     task.wait(1)
+
     if not closed then
         setupGetMouseOverride()
     end
 end)
 
---// Block Marker
-local function findMarker(hrp)
-    local nearest, shortest = nil, math.huge
-
-    for _, obj in ipairs(workspace:GetChildren()) do
-        if obj:IsA("BasePart") and obj.Name == "Part" then
-            for _, child in ipairs(obj:GetChildren()) do
-                if child:IsA("BillboardGui")
-                    and (child.Name == "Training" or child:FindFirstChild("MARK")) then
-
-                    local d = (obj.Position - hrp.Position).Magnitude
-
-                    if d < shortest and d <= 300 then
-                        shortest = d
-                        nearest = obj
-                    end
-
-                    break
-                end
-            end
-        end
-    end
-
-    return nearest, shortest
-end
-
---// Kunai Throw
 local function throwKunai()
     local torso = getKunaiTarget()
     if not torso or not torso:IsA("BasePart") then return false end
@@ -462,7 +1140,7 @@ local function throwKunai()
     local throw = throwables and throwables:FindFirstChild("Throw_Ev")
 
     if not prep or not throw then
-        warn("[TKeyGUI] Kunai remotes not found")
+        warn("[ZIGHAILMENU] Kunai remotes not found")
         return false
     end
 
@@ -477,7 +1155,7 @@ local function throwKunai()
     end)
 
     if not ok then
-        warn("[TKeyGUI] PrepThrow error:", err)
+        warn("[ZIGHAILMENU] PrepThrow error:", err)
         return false
     end
 
@@ -499,21 +1177,53 @@ local function throwKunai()
     end)
 
     if not ok then
-        warn("[TKeyGUI] Throw error:", err)
+        warn("[ZIGHAILMENU] Throw error:", err)
         return false
     end
 
     return true
 end
 
---// Physical T Toggle
+--==================================================
+-- BLOCK MARKER
+--==================================================
+
+local function findMarker(hrp)
+    local nearest, shortest = nil, math.huge
+
+    for _, obj in ipairs(workspace:GetChildren()) do
+        if obj:IsA("BasePart") and obj.Name == "Part" then
+            for _, child in ipairs(obj:GetChildren()) do
+                if child:IsA("BillboardGui")
+                    and (child.Name == "Training" or child:FindFirstChild("MARK")) then
+
+                    local distance = (obj.Position - hrp.Position).Magnitude
+
+                    if distance < shortest and distance <= 300 then
+                        shortest = distance
+                        nearest = obj
+                    end
+
+                    break
+                end
+            end
+        end
+    end
+
+    return nearest, shortest
+end
+
+--==================================================
+-- PUSH UP TOGGLE
+--==================================================
+
 tToggle.MouseButton1Click:Connect(function()
     if closed then return end
 
     enabled = not enabled
     generation += 1
-    local current = generation
 
+    local current = generation
     setToggle(tToggle, enabled)
 
     if enabled then
@@ -558,14 +1268,17 @@ tToggle.MouseButton1Click:Connect(function()
     end
 end)
 
---// Block Training Toggle
+--==================================================
+-- BLOCK TOGGLE
+--==================================================
+
 blockToggle.MouseButton1Click:Connect(function()
     if closed then return end
 
     blockEnabled = not blockEnabled
     blockGeneration += 1
-    local current = blockGeneration
 
+    local current = blockGeneration
     setToggle(blockToggle, blockEnabled)
 
     if blockEnabled then
@@ -583,10 +1296,12 @@ blockToggle.MouseButton1Click:Connect(function()
         end
 
         heartbeatConn = RunService.Heartbeat:Connect(function()
-            if not blockEnabled or closed or blockGeneration ~= current then return end
+            if not blockEnabled or closed or blockGeneration ~= current then
+                return
+            end
 
-            local char = LocalPlayer.Character
-            local hrp = char and char:FindFirstChild("HumanoidRootPart")
+            local character = LocalPlayer.Character
+            local hrp = character and character:FindFirstChild("HumanoidRootPart")
             if not hrp then return end
 
             local marker = findMarker(hrp)
@@ -606,7 +1321,12 @@ blockToggle.MouseButton1Click:Connect(function()
                     blockGyro.Parent = hrp
                 end
 
-                local target = Vector3.new(marker.Position.X, hrp.Position.Y, marker.Position.Z)
+                local target = Vector3.new(
+                    marker.Position.X,
+                    hrp.Position.Y,
+                    marker.Position.Z
+                )
+
                 blockGyro.CFrame = CFrame.lookAt(hrp.Position, target)
 
                 if marker ~= lastTarget then
@@ -621,7 +1341,8 @@ blockToggle.MouseButton1Click:Connect(function()
                         task.spawn(function()
                             task.wait(3)
 
-                            if blockEnabled and not closed and blockGeneration == current then
+                            if blockEnabled and not closed
+                                and blockGeneration == current then
                                 useBlockTraining()
                             end
                         end)
@@ -633,6 +1354,7 @@ blockToggle.MouseButton1Click:Connect(function()
                         blockGyro:Destroy()
                         blockGyro = nil
                     end
+
                     releaseF()
                 end
             end
@@ -655,14 +1377,17 @@ blockToggle.MouseButton1Click:Connect(function()
     end
 end)
 
---// Kunai Throw Toggle
+--==================================================
+-- KUNAI TOGGLE
+--==================================================
+
 kunaiToggle.MouseButton1Click:Connect(function()
     if closed then return end
 
     kunaiEnabled = not kunaiEnabled
     kunaiGeneration += 1
-    local current = kunaiGeneration
 
+    local current = kunaiGeneration
     setToggle(kunaiToggle, kunaiEnabled)
 
     if kunaiEnabled then
@@ -689,7 +1414,8 @@ kunaiToggle.MouseButton1Click:Connect(function()
 
                             task.wait(1)
 
-                            if not kunaiEnabled or closed or kunaiGeneration ~= current then
+                            if not kunaiEnabled or closed
+                                or kunaiGeneration ~= current then
                                 break
                             end
 
@@ -700,8 +1426,9 @@ kunaiToggle.MouseButton1Click:Connect(function()
                         end
                     else
                         if not ok then
-                            warn("[TKeyGUI] Throw failed:", result)
+                            warn("[ZIGHAILMENU] Throw failed:", result)
                         end
+
                         task.wait(KUNAI_THROW_INTERVAL)
                     end
                 else
@@ -715,50 +1442,49 @@ kunaiToggle.MouseButton1Click:Connect(function()
     end
 end)
 
---// Ninjutsu Training Toggle
+--==================================================
+-- NINJUTSU TOGGLE
+--==================================================
+
 ninjutsuToggle.MouseButton1Click:Connect(function()
     if closed then return end
 
     ninjutsuEnabled = not ninjutsuEnabled
     ninjutsuGeneration += 1
-    local current = ninjutsuGeneration
 
+    local current = ninjutsuGeneration
     setToggle(ninjutsuToggle, ninjutsuEnabled)
 
     if ninjutsuEnabled then
         task.spawn(function()
-            local event = ReplicatedStorage:WaitForChild("Events"):WaitForChild("NinjutsuTrainingV2")
+            local event = ReplicatedStorage
+                :WaitForChild("Events")
+                :WaitForChild("NinjutsuTrainingV2")
 
-            -- Первый запуск предмета
             useNinjutsuTraining()
 
-            while ninjutsuEnabled and not closed and ninjutsuGeneration == current do
-                local ok1, err1 = pcall(function()
+            while ninjutsuEnabled and not closed
+                and ninjutsuGeneration == current do
+
+                pcall(function()
                     event:FireServer("PhaseComplete", 1)
                 end)
 
-                if not ok1 then
-                    warn("[TKeyGUI] Ninjutsu phase 1 error:", err1)
-                end
-
                 task.wait(NINJUTSU_DELAY)
 
-                if not ninjutsuEnabled or closed or ninjutsuGeneration ~= current then
+                if not ninjutsuEnabled or closed
+                    or ninjutsuGeneration ~= current then
                     break
                 end
 
-                local ok2, err2 = pcall(function()
+                pcall(function()
                     event:FireServer("PhaseComplete", 2)
                 end)
 
-                if not ok2 then
-                    warn("[TKeyGUI] Ninjutsu phase 2 error:", err2)
-                end
-
-                -- Пауза после обеих фаз, затем повторное использование предмета
                 task.wait(1)
 
-                if ninjutsuEnabled and not closed and ninjutsuGeneration == current then
+                if ninjutsuEnabled and not closed
+                    and ninjutsuGeneration == current then
                     useNinjutsuTraining()
                 end
 
@@ -768,7 +1494,10 @@ ninjutsuToggle.MouseButton1Click:Connect(function()
     end
 end)
 
---// Chakra Training Toggle
+--==================================================
+-- CHAKRA TOGGLE
+--==================================================
+
 chakraToggle.MouseButton1Click:Connect(function()
     if closed then return end
 
@@ -777,54 +1506,199 @@ chakraToggle.MouseButton1Click:Connect(function()
 
     if chakraEnabled then
         chakraGeneration += 1
-        print("[TKeyGUI] Chakra Training enabled")
+        print("[ZIGHAILMENU] Chakra enabled")
         useHandsignTraining()
     else
         chakraGeneration += 1
         chakraRunning = false
-        print("[TKeyGUI] Chakra Training disabled")
+        print("[ZIGHAILMENU] Chakra disabled")
     end
 end)
 
---// Minimize
-minimize.MouseButton1Click:Connect(function()
-    minimized = not minimized
+--==================================================
+-- AUTO SEAL
+--==================================================
 
-    frame.Size = minimized and UDim2.fromOffset(280, 38) or UDim2.fromOffset(280, 360)
+autoSealButton.MouseButton1Click:Connect(function()
+    if closed then return end
 
-    tLabel.Visible = not minimized
-    tToggle.Visible = not minimized
-    tCounter.Visible = not minimized
-    tBarBG.Visible = not minimized
+    autoSeal = not autoSeal
 
-    blockLabel.Visible = not minimized
-    blockToggle.Visible = not minimized
-    blockCounter.Visible = not minimized
-    blockBarBG.Visible = not minimized
+    autoSealButton.Text = autoSeal
+        and "AUTO SEAL: ON"
+        or "AUTO SEAL: OFF"
 
-    kunaiLabel.Visible = not minimized
-    kunaiToggle.Visible = not minimized
-    kunaiCounter.Visible = not minimized
-    kunaiBarBG.Visible = not minimized
-
-    ninjutsuLabel.Visible = not minimized
-    ninjutsuToggle.Visible = not minimized
-
-    chakraLabel.Visible = not minimized
-    chakraToggle.Visible = not minimized
+    autoSealButton.BackgroundColor3 = autoSeal
+        and Color3.fromRGB(40, 130, 75)
+        or Color3.fromRGB(120, 45, 45)
 end)
 
---// Cleanup
+qteConnection = MissionQTE.OnClientEvent:Connect(function(sequence, phase)
+    if not autoSeal or closed then return end
+    if typeof(sequence) ~= "table" then return end
+    if qteBusy then return end
+
+    qteBusy = true
+
+    task.spawn(function()
+        for _, key in ipairs(sequence) do
+            if not autoSeal or closed then break end
+
+            pcall(function()
+                MissionQTE:FireServer(tostring(key))
+            end)
+
+            task.wait(QTE_DELAY)
+        end
+
+        qteBusy = false
+    end)
+end)
+
+--==================================================
+-- TRUE FLOWER
+--==================================================
+
+trueFlowerButton.MouseButton1Click:Connect(function()
+    if closed then return end
+
+    local thrown = workspace:FindFirstChild("Thrown")
+    local missionStuff = thrown and thrown:FindFirstChild("MissionStuff")
+
+    if not missionStuff then
+        warn("[TRUE FLOWER] MissionStuff not found")
+        return
+    end
+
+    for _, object in ipairs(missionStuff:GetChildren()) do
+        local old = object:FindFirstChild("OriginalTest")
+
+        if old then
+            old:Destroy()
+        end
+    end
+
+    local found = 0
+
+    for _, object in ipairs(missionStuff:GetChildren()) do
+        local union = object:FindFirstChild("Union", true)
+        local triangle = union and union:FindFirstChild("triangle")
+
+        if triangle then
+            local part = union:IsA("BasePart") and union
+                or union:FindFirstChildWhichIsA("BasePart", true)
+
+            if part then
+                local billboard = Instance.new("BillboardGui")
+                billboard.Name = "OriginalTest"
+                billboard.Size = UDim2.fromOffset(150, 40)
+                billboard.StudsOffset = Vector3.new(0, 3, 0)
+                billboard.AlwaysOnTop = true
+                billboard.Adornee = part
+                billboard.Parent = object
+
+                local label = Instance.new("TextLabel")
+                label.Size = UDim2.fromScale(1, 1)
+                label.BackgroundTransparency = 1
+                label.Text = "ORIGINAL"
+                label.TextColor3 = Color3.fromRGB(0, 255, 0)
+                label.TextStrokeTransparency = 0
+                label.TextScaled = true
+                label.Font = Enum.Font.GothamBold
+                label.Parent = billboard
+
+                found += 1
+                print("[TRUE FLOWER] Original:", object:GetFullName())
+            end
+        end
+    end
+
+    print("[TRUE FLOWER] Found:", found)
+end)
+
+--==================================================
+-- MINIMIZE
+--==================================================
+
+minimize.MouseButton1Click:Connect(function()
+    if closed then return end
+
+    minimized = not minimized
+
+    trainingTab.Visible = not minimized
+    missionsTab.Visible = not minimized
+    espTab.Visible = not minimized
+    settingsTab.Visible = not minimized
+
+    trainingPage.Visible = not minimized and currentPage == "TRAINING"
+    missionsPage.Visible = not minimized and currentPage == "MISSIONS"
+    espPage.Visible = not minimized and currentPage == "ESP"
+    settingsPage.Visible = not minimized and currentPage == "SETTINGS"
+
+    frame.Size = minimized
+        and UDim2.fromOffset(300, 38)
+        or UDim2.fromOffset(300, 470)
+
+    minimize.Text = minimized and "+" or "—"
+end)
+
+--==================================================
+-- DRAGGING
+--==================================================
+
+local dragging = false
+local dragStart
+local startPosition
+
+frame.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        if input.Position.Y <= frame.AbsolutePosition.Y + 40 then
+            dragging = true
+            dragStart = input.Position
+            startPosition = frame.Position
+        end
+    end
+end)
+
+draggingConnection = UserInputService.InputChanged:Connect(function(input)
+    if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+        local delta = input.Position - dragStart
+
+        frame.Position = UDim2.new(
+            startPosition.X.Scale,
+            startPosition.X.Offset + delta.X,
+            startPosition.Y.Scale,
+            startPosition.Y.Offset + delta.Y
+        )
+    end
+end)
+
+inputEndedConnection = UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        dragging = false
+    end
+end)
+
+--==================================================
+-- CLEANUP
+--==================================================
+
 local function cleanup()
     if closed then return end
 
     closed = true
+waitingForKey = false
 
+if keybindConnection then
+    keybindConnection:Disconnect()
+    keybindConnection = nil
+end
     enabled = false
     blockEnabled = false
     kunaiEnabled = false
     ninjutsuEnabled = false
     chakraEnabled = false
+    autoSeal = false
     chakraRunning = false
 
     generation += 1
@@ -834,6 +1708,7 @@ local function cleanup()
     chakraGeneration += 1
 
     releaseT()
+    releaseF()
 
     if heartbeatConn then
         heartbeatConn:Disconnect()
@@ -855,7 +1730,20 @@ local function cleanup()
         chakraConnection = nil
     end
 
-    releaseF()
+    if qteConnection then
+        qteConnection:Disconnect()
+        qteConnection = nil
+    end
+
+    if draggingConnection then
+        draggingConnection:Disconnect()
+        draggingConnection = nil
+    end
+
+    if inputEndedConnection then
+        inputEndedConnection:Disconnect()
+        inputEndedConnection = nil
+    end
 end
 
 close.MouseButton1Click:Connect(function()
@@ -865,4 +1753,4 @@ end)
 
 gui.Destroying:Connect(cleanup)
 
-print("[TKeyGUI] loaded")
+print("[ZIGHAILMENU] Training + Missions + ESP + Settings loaded")
