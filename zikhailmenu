@@ -619,7 +619,7 @@ blockToggle.MouseButton1Click:Connect(function()
                         updateBlock()
 
                         task.spawn(function()
-                            task.wait(1)
+                            task.wait(3)
 
                             if blockEnabled and not closed and blockGeneration == current then
                                 useBlockTraining()
