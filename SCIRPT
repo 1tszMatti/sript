@@ -204,17 +204,20 @@ local function updateKunai()
 end
 
 --// Key Helpers
+local BlockingEvent = ReplicatedStorage:WaitForChild("Events"):WaitForChild("Blocking")
+
 local function releaseT()
     pcall(function()
         VIM:SendKeyEvent(false, Enum.KeyCode.T, false, game)
     end)
 end
 
+-- Block is controlled through the game's Blocking RemoteEvent, not physical F.
 local function pressF()
     if fHeld then return end
     fHeld = true
     pcall(function()
-        VIM:SendKeyEvent(true, Enum.KeyCode.F, false, game)
+        BlockingEvent:FireServer(true)
     end)
 end
 
@@ -222,7 +225,7 @@ local function releaseF()
     if not fHeld then return end
     fHeld = false
     pcall(function()
-        VIM:SendKeyEvent(false, Enum.KeyCode.F, false, game)
+        BlockingEvent:FireServer(false)
     end)
 end
 
